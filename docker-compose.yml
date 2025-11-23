@@ -1,0 +1,145 @@
+# Este es el archivo para orquestar todos los servicios de la aplicación.
+# Empezamos definiendo el servicio de la base de datos.
+
+services:
+  # Nombre del servicio de la base de datos.
+  # Otros contenedores usarán este nombre ('mysql_db') para conectarse a la base de datos.
+  mysql_db:
+    image: mysql:8.0
+    container_name: mysql_db_container
+    hostname: mysql
+    # Las variables de entorno configuran el contenedor de MySQL.
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DB_PASSWORD}
+      MYSQL_ROOT_HOST: '%'
+    ports:
+      # Mapea el puerto 3306 del contenedor al puerto 3306 de tu máquina.
+      
+      - "3306:3306"
+    volumes:
+      # 1. Volumen para la persistencia de datos:
+      # 'mysql_data' es un "volumen nombrado" gestionado por Docker.
+      # Guarda los datos de la BD (/var/lib/mysql) fuera del contenedor,
+      # para que no se pierdan si el contenedor se elimina o se reinicia.
+      - mysql_data:/var/lib/mysql
+
+      # 2. Volumen para la inicialización de la base de datos:
+      # Montamos tu archivo local './backup_db.sql' en el directorio de inicialización de MySQL.
+      # El contenedor ejecutará este script .sql la primera vez que se inicie.
+      - ./backup_db.sql:/docker-entrypoint-initdb.d/backup_db.sql
+    networks:
+      - microservicios-net
+    healthcheck:
+      test: ["CMD", "mysqladmin" ,"ping", "-h", "localhost"]
+      interval: 10s
+      timeout: 10s
+      retries: 5
+    restart: always
+
+  # Servicio de Usuarios
+  usuarios:
+    build: ./USUARIOS # Ruta al Dockerfile del microservicio
+    container_name: usuarios_ms
+    ports:
+      - "3001:3001" # Expone el puerto 3001 del contenedor al 3001 del host
+    networks:
+      - microservicios-net
+    environment:
+      - DB_HOST=${DB_HOST}
+      - DB_USER=${DB_USER}
+      - DB_PASSWORD=${DB_PASSWORD}
+      - DB_NAME=${DB_NAME_USUARIOS}
+      - JWT_SECRET=${JWT_SECRET}
+    restart: always
+
+  # Servicio de Productos
+  productos:
+    build: ./PRODUCTOS # Ruta al Dockerfile del microservicio
+    container_name: productos_ms
+    ports:
+      - "3002:3002" # Expone el puerto 3002 del contenedor al 3002 del host
+    networks:
+      - microservicios-net
+    environment:
+      - DB_HOST=${DB_HOST}
+      - DB_USER=${DB_USER}
+      - DB_PASSWORD=${DB_PASSWORD}
+      - DB_NAME=${DB_NAME_PRODUCTOS}
+      - JWT_SECRET=${JWT_SECRET}
+    restart: always
+
+  # Servicio de Contratos
+  contratos:
+    build: ./CONTRATOS # Ruta al Dockerfile del microservicio
+    container_name: contratos_ms
+    ports:
+      - "3003:3003" # Expone el puerto 3003 del contenedor al 3003 del host
+    networks:
+      - microservicios-net
+    environment:
+      - DB_HOST=${DB_HOST}
+      - DB_USER=${DB_USER}
+      - DB_PASSWORD=${DB_PASSWORD}
+      - DB_NAME=${DB_NAME_CONTRATOS}
+      - USUARIOS_API_URL=${USUARIOS_API_URL}
+      - PRODUCTOS_API_URL=${PRODUCTOS_API_URL}
+      - PAGOS_API_URL=${PAGOS_API_URL}
+      - JWT_SECRET=${JWT_SECRET}
+    restart: always
+    
+  # Servicio de Pagos
+  pagos:
+    build: ./PAGOS # Ruta al Dockerfile del microservicio
+    container_name: pagos_ms
+    ports:
+      - "3004:3004" # Expone el puerto 3004 del contenedor al 3004 del host
+    networks:
+      - microservicios-net
+    environment:
+      - DB_HOST=${DB_HOST}
+      - DB_USER=${DB_USER}
+      - DB_PASSWORD=${DB_PASSWORD}
+      - DB_NAME=${DB_NAME_PAGOS}
+      - USUARIOS_API_URL=${USUARIOS_API_URL}
+      - CONTRATOS_API_URL=${CONTRATOS_API_URL}
+      - ENTREGAS_API_URL=${ENTREGAS_API_URL}
+      - JWT_SECRET=${JWT_SECRET}
+    restart: always
+
+  # Servicio de Entregas
+  entregas:
+    build: ./ENTREGAS # Ruta al Dockerfile del microservicio
+    container_name: entregas_ms
+    ports:
+      - "3005:3005" # Expone el puerto 3005 del contenedor al 3005 del host
+    networks:
+      - microservicios-net
+    environment:
+      - DB_HOST=${DB_HOST}
+      - DB_USER=${DB_USER}
+      - DB_PASSWORD=${DB_PASSWORD}
+      - DB_NAME=${DB_NAME_ENTREGAS}
+      - PAGOS_API_URL=${PAGOS_API_URL}
+      - JWT_SECRET=${JWT_SECRET}
+    restart: always
+
+  frontend:
+    image: httpd:alpine
+    container_name: frontend_server
+    ports:
+      - "80:80"
+    volumes:
+      - ./sitio2:/usr/local/apache2/htdocs/
+    networks:
+      - microservicios-net
+    restart: always
+
+# Aquí definiremos los volúmenes que Docker debe gestionar.
+volumes:
+  mysql_data:
+    driver: local # Especifica que es un volumen local.
+
+# Aquí definimos las redes personalizadas.
+networks:
+  microservicios-net:
+    driver: bridge # 'bridge' es el tipo de red más común para comunicación entre contenedores.
